@@ -1,0 +1,90 @@
+# BM25-Enhanced SWE-agent config (PhD improvement over baseline)
+#
+# Two combined improvements over the default SWE-agent:
+#
+# 1. Function-level BM25 retrieval pre-pass (BM25ContextHook):
+#    Before the agent's first turn, Python files are chunked by function/class
+#    using the AST. Each chunk is scored independently against the issue text.
+#    The top-5 most relevant function/class snippets are injected into the
+#    agent's first message, giving precise low-noise starting context.
+#
+# 2. Fuzzy str_replace fallback (edit_anthropic tool):
+#    If old_str is not found verbatim, the editor retries after normalizing
+#    trailing whitespace per line. Recovers from the common failure where
+#    the agent's view has trailing spaces that differ from the actual file.
+#
+# Hypothesis: (1) reduces wasted file-exploration turns; (2) prevents failed
+# edits due to whitespace drift. Combined effect: +3-5pp over 18.00% baseline.
+# Evaluation: SWE-bench Lite (300 instances), same metric (% resolved).
+
+agent:
+  templates:
+    system_template: |-
+      You are a helpful assistant that can interact with a computer to solve tasks.
+    instance_template: |-
+      <uploaded_files>
+      {{working_dir}}
+      </uploaded_files>
+      I've uploaded a python code repository in the directory {{working_dir}}. Consider the following PR description:
+
+      <pr_description>
+      {{problem_statement}}
+      </pr_description>
+
+      {% if bm25_context %}
+      <retrieved_context>
+      The following files were automatically identified as potentially relevant to this issue
+      using BM25 retrieval over the repository. Review them as a starting point before exploring further.
+
+      {{bm25_context}}
+      </retrieved_context>
+      {% endif %}
+
+      Can you help me implement the necessary changes to the repository so that the requirements specified in the <pr_description> are met?
+      I've already taken care of all changes to any of the test files described in the <pr_description>. This means you DON'T have to modify the testing logic or any of the tests in any way!
+      Your task is to make the minimal changes to non-tests files in the {{working_dir}} directory to ensure the <pr_description> is satisfied.
+      Can you help me implement the necessary changes to the repository so that the requirements specified in the <pr_description> are met?
+      I've already taken care of all changes to any of the test files described in the <pr_description>. This means you DON'T have to modify the testing logic or any of the tests in any way!
+      Your task is to make the minimal changes to non-tests files in the {{working_dir}} directory to ensure the <pr_description> is satisfied.
+      Follow these steps to resolve the issue:
+      1. If retrieved functions/classes are shown above, read them first — they are the most likely locations for the fix.
+      2. Create a script to reproduce the error and execute it with `python <filename.py>` using the bash tool, to confirm the error.
+      3. Edit the sourcecode of the repo to resolve the issue.
+      4. Rerun your reproduce script and confirm that the error is fixed!
+      5. Think about edgecases and make sure your fix handles them as well.
+      Your thinking should be thorough and so it's fine if it's very long.
+    next_step_template: |-
+      OBSERVATION:
+      {{observation}}
+    next_step_no_output_template: |-
+      Your command ran successfully and did not produce any output.
+  tools:
+    env_variables:
+      PAGER: cat
+      MANPAGER: cat
+      LESS: -R
+      PIP_PROGRESS_BAR: 'off'
+      TQDM_DISABLE: '1'
+      GIT_PAGER: cat
+    bundles:
+      - path: tools/registry
+      - path: tools/edit_anthropic
+      - path: tools/review_on_submit_m
+    registry_variables:
+      USE_FILEMAP: 'true'
+      SUBMIT_REVIEW_MESSAGES:
+        - |
+          Thank you for your work on this issue. Please carefully follow the steps below to help review your changes.
+
+          1. If you made any changes to your code after running the reproduction script, please run the reproduction script again.
+            If the reproduction script is failing, please revisit your changes and make sure they are correct.
+            If you have already removed your reproduction script, please ignore this step.
+          2. Remove your reproduction script (if you haven't done so already).
+          3. If you have modified any TEST files, please revert them to the state they had before you started fixing the issue.
+            You can do this with `git checkout -- /path/to/test/file.py`. Use below <diff> to find the files you need to revert.
+          4. Run the submit command again to confirm.
+
+          Here is a list of all of your changes:
+  # No additional agent hooks needed — BM25 context is injected via
+  # BM25ContextHook (a RunHook). Add it at run time:
+  #   python reproduce/improvement/run_improvement.py

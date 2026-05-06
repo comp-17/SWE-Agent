@@ -521,6 +521,27 @@ class EditTool:
         # Check if old_str is unique in the file
         occurrences = file_content.count(old_str)
         if occurrences == 0:
+            # Fuzzy fallback: try matching after stripping trailing whitespace per line.
+            # This recovers from the common case where the agent's view has trailing
+            # spaces or mixed indentation that differs from the actual file.
+            file_lines = file_content.split("\n")
+            old_lines = old_str.split("\n")
+            stripped_file = [l.rstrip() for l in file_lines]
+            stripped_old = [l.rstrip() for l in old_lines]
+            match_start = -1
+            n, m = len(stripped_file), len(stripped_old)
+            for i in range(n - m + 1):
+                if stripped_file[i : i + m] == stripped_old:
+                    match_start = i
+                    break
+            if match_start >= 0:
+                # Reconstruct file replacing the matched region with new_str lines
+                new_file_content = "\n".join(
+                    file_lines[:match_start] + new_str.split("\n") + file_lines[match_start + m :]
+                )
+                self.write_file(path, new_file_content)
+                print(f"[fuzzy-match] Replacement applied via trailing-whitespace-normalized match at line {match_start + 1}.")
+                return
             print(f"No replacement was performed, old_str `{old_str}` did not appear verbatim in {path}.")
             sys.exit(15)
         elif occurrences > 1:

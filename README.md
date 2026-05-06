@@ -1,3 +1,90 @@
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     PhD Final Project — Paper Reproduction + Improvement
+     Paper: SWE-agent: Agent-Computer Interfaces Enable Automated Software
+            Engineering (arxiv 2405.15793)
+     ═══════════════════════════════════════════════════════════════════════ -->
+
+## PhD Reproduction: SWE-agent (arxiv 2405.15793)
+
+This repository is a reproduction of the SWE-agent paper as part of a PhD
+final project. The reproduction uses pre-computed evaluation artifacts from
+[SWE-bench/experiments](https://github.com/SWE-bench/experiments).
+
+### Quick start (from a clean checkout)
+
+```bash
+git clone <this-repo> && cd SWE-agent
+pip install -e ".[dev]"
+
+# Reproduce all paper tables (downloads ~3 MB of pre-computed artifacts):
+python run_all.py
+
+# Save a markdown comparison:
+python run_all.py --save results.md
+```
+
+No Docker, no API key, no GPU needed for the reproduction step.
+
+### Reproduce a single table
+
+```bash
+python run_all.py --table 1   # Table 1: main SWE-bench results
+python run_all.py --table 2   # Table 2: HumanEvalFix
+python run_all.py --table 3   # Table 3: ACI ablations
+```
+
+### Pinned dependencies
+
+All dependencies are pinned in `pyproject.toml`. Install an exact snapshot:
+
+```bash
+pip install -e ".[dev]"
+```
+
+### Data and checkpoint sources
+
+| Table | Data source | Artifact URL |
+|-------|-------------|--------------|
+| Table 1 (Lite) | `SWE-bench/experiments` (GitHub) | `evaluation/lite/20240402_sweagent_gpt4/results/results.json` |
+| Table 1 (Verified) | `SWE-bench/experiments` (GitHub) | `evaluation/verified/20240402_sweagent_gpt4/results/results.json` |
+| Table 2 | Paper only (no public artifact) | arxiv 2405.15793 |
+| Table 3 (default row) | Same as Table 1 Lite | — |
+
+Artifacts are cached locally in `reproduce/_cache/` after first download.
+
+### Reproducing the improvement (BM25 pre-pass)
+
+**Idea:** The ACI ablation (Table 3) shows that removing the search component
+drops resolution rate from 18.0% → 15.7% (−2.3 pp), making file discovery a
+key bottleneck. The hypothesis is that adding a **retrieval pre-pass** —
+ranking repository files by BM25 against the issue text and injecting the top-3
+into the agent's first message — will reduce wasted exploration steps and
+improve the resolution rate.
+
+**Implementation:**
+- [sweagent/run/hooks/bm25_context.py](sweagent/run/hooks/bm25_context.py) — `BM25ContextHook` RunHook
+- [config/bm25_enhanced.yaml](config/bm25_enhanced.yaml) — modified instance template with `{{ bm25_context }}`
+- [reproduce/improvement/run_improvement.py](reproduce/improvement/run_improvement.py) — batch runner
+- [reproduce/improvement/analyze_results.py](reproduce/improvement/analyze_results.py) — comparison script
+
+**To run the improvement (requires Docker + API key):**
+
+```bash
+export OPENAI_API_KEY=sk-...
+# Quick test on 10 instances:
+python reproduce/improvement/run_improvement.py --instances 10
+
+# Full SWE-bench Lite (300 instances):
+python reproduce/improvement/run_improvement.py --output_dir trajectories/bm25_enhanced
+
+# Compare against baseline:
+python reproduce/improvement/analyze_results.py --improved_dir trajectories/bm25_enhanced
+```
+
+**Results:** See [results.md](results.md) for the side-by-side comparison once the run completes.
+
+---
+
 <p align="center">
   <a href="https://swe-agent.com/latest/">
     <img src="assets/swe-agent-banner.png" alt="swe-agent.com" style="height: 7em" />

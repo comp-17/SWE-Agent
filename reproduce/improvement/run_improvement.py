@@ -9,8 +9,9 @@ Usage (from repo root):
 
 Prerequisites:
     pip install -e ".[dev]"
-    export OPENAI_API_KEY=...      # or ANTHROPIC_API_KEY for Claude
-    Docker must be running (SWE-bench instances execute in containers).
+    export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY
+    Podman or Docker must be available (SWE-bench instances run in containers).
+    On HPC clusters without Docker, use --runtime podman (default on this system).
 """
 
 import argparse
@@ -24,6 +25,7 @@ from sweagent.agent.agents import DefaultAgentConfig
 from sweagent.run.hooks.bm25_context import BM25ContextHook
 from sweagent.run.run_batch import RunBatch, RunBatchConfig, run_from_config
 from sweagent.run.batch_instances import SWEBenchInstances
+from swerex.deployment.docker import DockerDeploymentConfig
 
 
 def parse_args() -> argparse.Namespace:
@@ -52,7 +54,9 @@ def main() -> None:
     agent_data["model"] = {"name": args.model}
     agent_cfg = DefaultAgentConfig.model_validate(agent_data)
 
-    instances_cfg = SWEBenchInstances(subset="lite", split="test")
+    # Use podman on HPC clusters where Docker is unavailable
+    deployment = DockerDeploymentConfig(image="python:3.11", container_runtime="podman")
+    instances_cfg = SWEBenchInstances(subset="lite", split="test", deployment=deployment)
 
     config = RunBatchConfig(
         instances=instances_cfg,

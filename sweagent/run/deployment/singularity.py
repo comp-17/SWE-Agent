@@ -10,6 +10,10 @@ Design:
   3. Each instance starts a swerex-remote server bound to a free host port;
      Singularity shares the host network so no port-mapping is needed.
   4. The agent connects via RemoteRuntime to localhost:PORT.
+
+SingularityDeploymentConfig subclasses DockerDeploymentConfig so that
+Pydantic's discriminated-union serializer (which knows about Docker configs)
+can serialize it without crashing during run_batch replay-config writes.
 """
 
 from __future__ import annotations
@@ -21,7 +25,9 @@ import time
 import uuid
 from pathlib import Path
 
+from pydantic import ConfigDict
 from swerex.deployment.abstract import AbstractDeployment
+from swerex.deployment.config import DockerDeploymentConfig
 from swerex.deployment.hooks.abstract import CombinedDeploymentHook, DeploymentHook
 from swerex.exceptions import DeploymentNotStartedError
 from swerex.runtime.abstract import IsAliveResponse
@@ -47,31 +53,19 @@ async def _wait_until_alive(is_alive_fn, *, timeout: float = 240.0) -> None:
     raise TimeoutError(f"Singularity runtime did not start within {timeout}s")
 
 
-class SingularityDeploymentConfig:
-    """Config for running SWE-bench instances via Singularity."""
+class SingularityDeploymentConfig(DockerDeploymentConfig):
+    """Pydantic config for Singularity-based deployment on HPC clusters.
 
-    def __init__(
-        self,
-        image: str = "python:3.11",
-        port: int | None = None,
-        startup_timeout: float = 300.0,
-        sif_cache_dir: Path | str = "/scratch/fpb170/sif-cache",
-        swerex_dir: Path | str = "/scratch/fpb170/swerex-py311",
-    ) -> None:
-        self.image = image
-        self.port = port
-        self.startup_timeout = startup_timeout
-        self.sif_cache_dir = Path(sif_cache_dir)
-        self.swerex_dir = Path(swerex_dir)
+    Subclasses DockerDeploymentConfig so it is serializable by the existing
+    Pydantic discriminated-union machinery (type='docker').  get_deployment()
+    is overridden to return SingularityDeployment instead of DockerDeployment.
+    """
 
-    def model_copy(self, *, deep: bool = False) -> "SingularityDeploymentConfig":
-        return SingularityDeploymentConfig(
-            image=self.image,
-            port=self.port,
-            startup_timeout=self.startup_timeout,
-            sif_cache_dir=self.sif_cache_dir,
-            swerex_dir=self.swerex_dir,
-        )
+    model_config = ConfigDict(extra="allow")
+
+    sif_cache_dir: str = "/work/fpb170/sif-cache"
+    swerex_dir: str = "/work/fpb170/swerex-py311"
+    startup_timeout: float = 300.0
 
     def get_deployment(self) -> "SingularityDeployment":
         return SingularityDeployment(config=self)
@@ -91,10 +85,10 @@ class SingularityDeployment(AbstractDeployment):
     def _image_to_sif(self) -> Path:
         safe = re.sub(r"[:/]", "_", self._config.image)
         safe = re.sub(r"[^a-zA-Z0-9_.-]", "_", safe)
-        return self._config.sif_cache_dir / f"{safe}.sif"
+        return Path(self._config.sif_cache_dir) / f"{safe}.sif"
 
     def _pull_if_needed(self) -> Path:
-        self._config.sif_cache_dir.mkdir(parents=True, exist_ok=True)
+        Path(self._config.sif_cache_dir).mkdir(parents=True, exist_ok=True)
         sif = self._image_to_sif()
         if sif.exists():
             self.logger.info("Using cached SIF: %s", sif)
@@ -112,7 +106,7 @@ class SingularityDeployment(AbstractDeployment):
             self._config.port = find_free_port()
         port = self._config.port
         token = str(uuid.uuid4())
-        swerex_dir = str(self._config.swerex_dir)
+        swerex_dir = self._config.swerex_dir
 
         server_cmd = (
             f"PYTHONPATH=/swerex python3 -c \""

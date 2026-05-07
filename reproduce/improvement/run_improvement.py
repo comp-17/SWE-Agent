@@ -31,7 +31,6 @@ from sweagent.run.deployment.singularity import SingularityDeploymentConfig
 from sweagent.run.hooks.bm25_context import BM25ContextHook
 from sweagent.run.run_batch import RunBatch, RunBatchConfig
 from sweagent.run.batch_instances import SWEBenchInstances
-from swerex.deployment.docker import DockerDeploymentConfig
 
 
 def parse_args() -> argparse.Namespace:
@@ -46,10 +45,10 @@ def parse_args() -> argparse.Namespace:
                    help="Number of BM25-retrieved function chunks to inject (default: 5)")
     p.add_argument("--num_workers", type=int, default=1,
                    help="Parallel workers (default: 1)")
-    p.add_argument("--sif_cache_dir", type=Path, default=Path("/scratch/fpb170/sif-cache"),
-                   help="Directory to cache Singularity SIF images")
-    p.add_argument("--swerex_dir", type=Path, default=Path("/scratch/fpb170/swerex-py311"),
-                   help="Directory with swe-rex installed for Python 3.11")
+    p.add_argument("--sif_cache_dir", type=Path, default=Path("/work/fpb170/sif-cache"),
+                   help="Directory to cache Singularity SIF images (shared across nodes)")
+    p.add_argument("--swerex_dir", type=Path, default=Path("/work/fpb170/swerex-py311"),
+                   help="Directory with swe-rex installed for Python 3.11 (shared across nodes)")
     return p.parse_args()
 
 
@@ -65,10 +64,15 @@ def main() -> None:
     agent_data["model"] = {"name": args.model}
     agent_cfg = DefaultAgentConfig.model_validate(agent_data)
 
-    # Use a dummy DockerDeploymentConfig for SWEBenchInstances validation;
-    # the actual deployment is replaced per-instance below with Singularity.
-    dummy_deployment = DockerDeploymentConfig(image="python:3.11")
-    instances_cfg = SWEBenchInstances(subset="lite", split="test", deployment=dummy_deployment)
+    # SingularityDeploymentConfig is a Pydantic subclass of DockerDeploymentConfig,
+    # so SWEBenchInstances accepts it and the replay-config serializer handles it.
+    # SWEBenchInstances will overwrite .image per-instance with the correct SIF image.
+    singularity_deployment = SingularityDeploymentConfig(
+        image="python:3.11",
+        sif_cache_dir=str(args.sif_cache_dir),
+        swerex_dir=str(args.swerex_dir),
+    )
+    instances_cfg = SWEBenchInstances(subset="lite", split="test", deployment=singularity_deployment)
 
     config = RunBatchConfig(
         instances=instances_cfg,
@@ -79,20 +83,8 @@ def main() -> None:
 
     runner = RunBatch.from_config(config)
 
-    # Truncate instance list before replacing deployments
     if args.instances:
         runner.instances = runner.instances[: args.instances]
-
-    # Replace each instance's Docker deployment with Singularity.
-    # The image was already set per-instance by SWEBenchInstances.
-    for instance in runner.instances:
-        docker_image = instance.env.deployment.image  # type: ignore[attr-defined]
-        singularity_cfg = SingularityDeploymentConfig(
-            image=docker_image,
-            sif_cache_dir=args.sif_cache_dir,
-            swerex_dir=args.swerex_dir,
-        )
-        object.__setattr__(instance.env, "deployment", singularity_cfg)
 
     # Attach BM25 hook
     bm25_hook = BM25ContextHook(top_k=args.top_k)

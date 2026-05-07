@@ -113,9 +113,15 @@ class SingularityDeployment(AbstractDeployment):
         # the Docker image, so git refuses to run without this override.
         # GIT_CONFIG_GLOBAL is exported so all bash sessions inherit it.
         server_cmd = (
+            # Write a gitconfig that marks all dirs as safe (Singularity runs
+            # as host user but /testbed is owned by root in the image).
             f"mkdir -p /tmp/gitcfg && "
             f"printf '[safe]\\n\\tdirectory = *\\n' > /tmp/gitcfg/config && "
             f"export GIT_CONFIG_GLOBAL=/tmp/gitcfg/config && "
+            # Re-own any .git files not writable by others so git can update
+            # refs and index (overlay copy-up preserves root ownership otherwise).
+            f"find /testbed/.git -type f ! -perm -o+w -exec sh -c "
+            f"'tmp=$(mktemp); cp \"$1\" \"$tmp\" && rm -f \"$1\" && mv \"$tmp\" \"$1\"' _ {{}} \\; 2>/dev/null; "
             f"PYTHONPATH=/swerex python3 -c \""
             f"import sys; "
             f"sys.argv=['swerex-remote', '--auth-token', '{token}', '--port', '{port}', '--host', '0.0.0.0']; "

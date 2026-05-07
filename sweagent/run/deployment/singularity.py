@@ -108,7 +108,14 @@ class SingularityDeployment(AbstractDeployment):
         token = str(uuid.uuid4())
         swerex_dir = self._config.swerex_dir
 
+        # Write a minimal gitconfig that marks all directories as safe.
+        # Singularity runs as the host user but /testbed is owned by root in
+        # the Docker image, so git refuses to run without this override.
+        # GIT_CONFIG_GLOBAL is exported so all bash sessions inherit it.
         server_cmd = (
+            f"mkdir -p /tmp/gitcfg && "
+            f"printf '[safe]\\n\\tdirectory = *\\n' > /tmp/gitcfg/config && "
+            f"export GIT_CONFIG_GLOBAL=/tmp/gitcfg/config && "
             f"PYTHONPATH=/swerex python3 -c \""
             f"import sys; "
             f"sys.argv=['swerex-remote', '--auth-token', '{token}', '--port', '{port}', '--host', '0.0.0.0']; "

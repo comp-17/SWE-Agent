@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import asyncio
 import re
+import shutil
 import subprocess
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -76,6 +78,7 @@ class SingularityDeployment(AbstractDeployment):
         self._config = config
         self._runtime: RemoteRuntime | None = None
         self._process: subprocess.Popen | None = None
+        self._fake_root: Path | None = None
         self.logger = logger or get_logger("rex-singularity")
         self._hooks = CombinedDeploymentHook()
 
@@ -127,10 +130,15 @@ class SingularityDeployment(AbstractDeployment):
             f"sys.argv=['swerex-remote', '--auth-token', '{token}', '--port', '{port}', '--host', '0.0.0.0']; "
             f"from swerex.server import main; main()\""
         )
+        # tools.py uploads agent tools to /root/tools (hardcoded).
+        # /root is drwx------ in the image so we bind-mount a per-instance
+        # tmpdir there so fpb170 can write to it.
+        self._fake_root = Path(tempfile.mkdtemp(prefix=f"swe-root-{port}-"))
         cmd = [
             "singularity", "exec",
             "--writable-tmpfs",
             f"--bind={swerex_dir}:/swerex",
+            f"--bind={self._fake_root}:/root",
             str(sif),
             "/bin/sh", "-c", server_cmd,
         ]
@@ -156,6 +164,9 @@ class SingularityDeployment(AbstractDeployment):
             except subprocess.TimeoutExpired:
                 pass
             self._process = None
+        if self._fake_root is not None:
+            shutil.rmtree(self._fake_root, ignore_errors=True)
+            self._fake_root = None
 
     async def is_alive(self, *, timeout: float | None = None) -> IsAliveResponse:
         if self._runtime is None:

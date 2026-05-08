@@ -67,7 +67,7 @@ class SingularityDeploymentConfig(DockerDeploymentConfig):
 
     sif_cache_dir: str = "/work/fpb170/sif-cache"
     swerex_dir: str = "/work/fpb170/swerex-py311"
-    startup_timeout: float = 300.0
+    startup_timeout: float = 600.0
 
     def get_deployment(self) -> "SingularityDeployment":
         return SingularityDeployment(config=self)

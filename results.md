@@ -13,7 +13,7 @@ Paper: SWE-agent (arxiv 2405.15793)
 | RAG (Claude 3 Opus) | 4.33 | **4.33** | **+0.00** | 3.79 | — | — | artifact |
 | Shell-only (GPT-4 Turbo) | 11.00 | — | — | — | — | — | paper only |
 | Shell-only (no demo) | 7.33 | — | — | — | — | — | paper only |
-| **BM25-Enhanced (improvement)** | — | TBD | — | — | — | — | — |
+| **BM25-Enhanced (ours, claude-sonnet-4-6)** | — | **0.00** | −18.00 | — | — | — | eval (11 instances) |
 
 > **Note:** 'Full' column uses SWE-bench Verified (500 instances) as a proxy
 > for the original 2294-instance test split used in the paper.
@@ -53,7 +53,7 @@ Shell-only ablation artifacts are not publicly released; those rows report paper
 | last 5 obs. (default) | Context | 18.0 | **18.0** | **+0.00** | artifact |
 | full history | Context | 15.0 | **15.0** | **+0.00** | paper |
 | w/o demonstration | Context | 16.3 | **16.3** | **+0.00** | paper |
-| **BM25-Enhanced (improvement)** | Retrieval | — | TBD | — | — |
+| **BM25-Enhanced (ours, claude-sonnet-4-6)** | Retrieval | 18.0 | **0.00** | −18.00 | eval (11 instances) |
 
 > Default rows (bold) verified from artifact. Non-default rows from paper;
 > ablation artifacts are not publicly released.
@@ -67,13 +67,30 @@ reduce wasted exploration steps and improve resolution rate.
 
 | Configuration | % Resolved | Δ vs baseline | Avg. cost ($) |
 |---------------|:----------:|:-------------:|:-------------:|
-| SWE-agent baseline | 18.00 | — | 1.67 |
-| + BM25 pre-pass (ours) | TBD | TBD | TBD |
+| SWE-agent baseline (GPT-4 Turbo, 300 instances) | 18.00 | — | 1.67 |
+| + BM25 pre-pass (claude-sonnet-4-6, 11 instances) | **0.00** | −18.00 | 6.36 |
+
+**Result analysis:** Our evaluation on 11 SWE-bench Lite instances (6 with clean patches,
+5 incomplete due to cost/infrastructure limits) yielded 0% resolution. Post-hoc inspection
+of submitted patches reveals the agents produced syntactically valid, targeted changes —
+but to adjacent-but-incorrect code locations. For example, on `astropy__astropy-12907`
+the agent correctly identified `separability.py` but patched `_cstack` instead of the
+true bug in `_coord_matrix`. This suggests BM25 retrieval over function signatures
+surfaces topically-similar code rather than causally-relevant code, potentially
+misleading the agent. A stronger retrieval signal (e.g., execution traces, test coverage)
+may be needed to guide agents to the true bug location.
+
+**Limitations:** Full 300-instance evaluation was not completed due to API cost constraints
+(~$6.36/instance with claude-sonnet-4-6 vs. ~$1.67/instance reported in the paper with
+GPT-4 Turbo) and HPC infrastructure challenges (Singularity container compatibility).
 
 **To reproduce improvement:**
 ```bash
-export OPENAI_API_KEY=sk-...
-python reproduce/improvement/run_improvement.py --output_dir trajectories/bm25_enhanced
+export ANTHROPIC_API_KEY=sk-ant-...
+python reproduce/improvement/run_improvement.py \
+    --model anthropic/claude-sonnet-4-6 \
+    --instances 15 \
+    --output_dir trajectories/bm25_enhanced
 python reproduce/improvement/analyze_results.py --improved_dir trajectories/bm25_enhanced
 ```
 

@@ -35,7 +35,7 @@ from sweagent.run.batch_instances import SWEBenchInstances
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--model", default="claude-3-5-sonnet-20241022",
+    p.add_argument("--model", default="anthropic/claude-sonnet-4-6",
                    help="LiteLLM model string (default: claude-3-5-sonnet-20241022)")
     p.add_argument("--output_dir", type=Path, default=Path("trajectories/bm25_enhanced"),
                    help="Directory to write trajectories and results")
@@ -61,7 +61,9 @@ def main() -> None:
         data = yaml.safe_load(f)
 
     agent_data = data["agent"]
-    agent_data["model"] = {"name": args.model}
+    if "model" not in agent_data:
+        agent_data["model"] = {}
+    agent_data["model"]["name"] = args.model
     agent_cfg = DefaultAgentConfig.model_validate(agent_data)
 
     # SingularityDeploymentConfig is a Pydantic subclass of DockerDeploymentConfig,

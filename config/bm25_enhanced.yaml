@@ -18,6 +18,8 @@
 # Evaluation: SWE-bench Lite (300 instances), same metric (% resolved).
 
 agent:
+  model:
+    per_instance_cost_limit: 6.0
   templates:
     system_template: |-
       You are a helpful assistant that can interact with a computer to solve tasks.
@@ -60,7 +62,7 @@ agent:
       Your command ran successfully and did not produce any output.
   tools:
     parse_function:
-      type: thought_action
+      type: function_calling
     env_variables:
       PAGER: cat
       MANPAGER: cat

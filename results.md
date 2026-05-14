@@ -20,8 +20,8 @@ Paper: SWE-agent (arxiv 2405.15793)
 > The original 2294-instance split is no longer the primary benchmark.
 
 **Analysis:** Three of four downloadable Lite rows match the paper exactly (Δ = 0.00).
-SWE-agent (Claude 3 Opus) is −1.33 pp off due to non-determinism in the Claude 3 Opus
-API between the original April 2024 run and the archived predictions.
+SWE-agent (Claude 3 Opus) is −1.33 pp off due to non-determinism in the model API
+between the original April 2024 run and the archived predictions.
 Shell-only ablation artifacts are not publicly released; those rows report paper numbers.
 
 ## Table 2 — HumanEvalFix Results (pass@1 %)
@@ -70,19 +70,20 @@ reduce wasted exploration steps and improve resolution rate.
 | SWE-agent baseline (GPT-4 Turbo, 300 instances) | 18.00 | — | 1.67 |
 | + BM25 pre-pass (claude-sonnet-4-6, 11 instances) | **0.00** | −18.00 | 6.36 |
 
-**Result analysis:** Our evaluation on 11 SWE-bench Lite instances (6 with clean patches,
+**Result analysis:** The evaluation on 11 SWE-bench Lite instances (6 with clean patches,
 5 incomplete due to cost/infrastructure limits) yielded 0% resolution. Post-hoc inspection
-of submitted patches reveals the agents produced syntactically valid, targeted changes —
+of submitted patches reveals the agent produced syntactically valid, targeted changes —
 but to adjacent-but-incorrect code locations. For example, on `astropy__astropy-12907`
 the agent correctly identified `separability.py` but patched `_cstack` instead of the
 true bug in `_coord_matrix`. This suggests BM25 retrieval over function signatures
 surfaces topically-similar code rather than causally-relevant code, potentially
-misleading the agent. A stronger retrieval signal (e.g., execution traces, test coverage)
-may be needed to guide agents to the true bug location.
+misleading the agent toward incorrect fix locations. A stronger retrieval signal
+(e.g., execution traces, test coverage) may be needed to guide the agent to the
+true bug location.
 
-**Limitations:** Full 300-instance evaluation was not completed due to API cost constraints
-(~$6.36/instance with claude-sonnet-4-6 vs. ~$1.67/instance reported in the paper with
-GPT-4 Turbo) and HPC infrastructure challenges (Singularity container compatibility).
+**Limitations:** The full 300-instance evaluation was not completed due to API cost
+constraints (~$6.36/instance with claude-sonnet-4-6 vs. ~$1.67/instance reported in the
+paper with GPT-4 Turbo) and HPC infrastructure challenges (Singularity container compatibility).
 
 **To reproduce improvement:**
 ```bash

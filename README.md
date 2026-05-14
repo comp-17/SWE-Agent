@@ -67,7 +67,7 @@ improve the resolution rate.
 - [reproduce/improvement/run_improvement.py](reproduce/improvement/run_improvement.py) — batch runner
 - [reproduce/improvement/analyze_results.py](reproduce/improvement/analyze_results.py) — comparison script
 
-**To run the improvement (requires Anthropic API key + Singularity on HPC):**
+**To run the improvement (requires API key + Singularity on HPC):**
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
@@ -76,14 +76,14 @@ python reproduce/improvement/run_improvement.py \
     --model anthropic/claude-sonnet-4-6 --instances 1 \
     --output_dir trajectories/bm25_enhanced_smoke
 
-# Partial evaluation (15 instances, ~$90 at claude-sonnet-4-6 pricing):
+# Partial evaluation (15 instances):
 python reproduce/improvement/run_improvement.py \
     --model anthropic/claude-sonnet-4-6 --instances 15 \
     --num_workers 2 --output_dir trajectories/bm25_enhanced
 ```
 
 **Results:** See [results.md](results.md) for the side-by-side comparison.
-Our evaluation on 11 instances yielded 0.00% resolution. See results.md for
+The evaluation on 11 instances yielded 0.00% resolution. See results.md for
 full analysis of why BM25 retrieval did not improve performance.
 
 ---
